@@ -1,9 +1,9 @@
 // Command tcgcsvd runs the tcgcsv ingestion jobs on their own, without the web
 // server: the daily price pull, the weekly product catalog sync, and the
-// historical backfill. It reads the same config.json the server does, and only
-// the keys the ingest needs: sql_config (from the file infrastructure_path
-// names, unless it sets its own), tcgcsv_config, and
-// discord.server_webhook_url for its job reports. It runs
+// historical backfill. It reads a config of its own: a JSON file with
+// sql_config, tcgcsv_config, and discord.server_webhook_url for its job
+// reports. Other keys are ignored, so a website config works only if it has
+// sql_config inline. It runs
 // the two scheduled jobs under a cross-process crawl lock, so two tcgcsvd runs
 // (two workflow runs, or a workflow run and one by hand) never both crawl
 // tcgcsv.com at once.
@@ -50,13 +50,12 @@ import (
 	"github.com/mtgban/tcgcsv/tcgcsvd"
 )
 
-// config is the subset of the server's config.json this service reads. Unknown
-// keys are ignored, so it loads the deployment's existing file unchanged.
+// config is the subset of a JSON config file this service reads. Unknown keys
+// are ignored.
 type config struct {
 	SQLConfig    *timeseries.SQLConfig `json:"sql_config"`
 	TCGCSVConfig *tcgcsv.Config        `json:"tcgcsv_config"`
-	// InfrastructurePath names the infrastructure file the deployments share,
-	// read for sql_config when the config sets none.
+	// InfrastructurePath is decoded only, to name it in the missing sql_config error.
 	InfrastructurePath string `json:"infrastructure_path"`
 	Discord            struct {
 		ServerWebhookURL string `json:"server_webhook_url"`
@@ -82,6 +81,9 @@ func loadConfig(ctx context.Context, path string) (*config, error) {
 		return nil, err
 	}
 	if cfg.SQLConfig == nil {
+		if cfg.InfrastructurePath != "" {
+			return nil, fmt.Errorf("%s: no sql_config section (infrastructure_path is no longer read); there is no price database to write to", path)
+		}
 		return nil, fmt.Errorf("%s: no sql_config section; there is no price database to write to", path)
 	}
 	if cfg.TCGCSVConfig == nil || len(cfg.TCGCSVConfig.Games) == 0 {
@@ -107,7 +109,7 @@ func readJSON(ctx context.Context, path string, v any) error {
 }
 
 func main() {
-	configPath := flag.String("config", "", "Path or b2:// URL of the server config file (default: $BAN_CONFIG_PATH)")
+	configPath := flag.String("config", "", "Path or b2:// URL of the config file (default: $BAN_CONFIG_PATH)")
 	games := flag.Bool("games", false, "Print the configured games and what is stored for each, then exit")
 	daily := flag.Bool("daily", false, "Pull the current price snapshot for every configured game")
 	products := flag.Bool("products", false, "Refresh the product catalog for every configured game")

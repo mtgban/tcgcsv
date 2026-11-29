@@ -153,8 +153,7 @@ of the server's config is ignored, so the deployed file works unchanged:
 
 - `sql_config` — the price database (a read-only client is refused, loudly,
   rather than reporting a clean run that wrote nothing)
-- `infrastructure_path` — the infrastructure file the deployments share, read
-  for `sql_config` when the config sets none of its own
+- `infrastructure_path` is no longer read: put `sql_config` in the config itself
 - `tcgcsv_config` — the chosen categories and the User-Agent
 - `discord.server_webhook_url` (optional): the binary posts a daily run's
   success with its row count and the backfill's notice there; failures are
