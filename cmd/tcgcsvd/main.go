@@ -12,7 +12,7 @@
 // starve the daily pull. Time a long backfill so it doesn't sit on top of the
 // workflow's daily runs (21:15, 23:15 and 03:15 UTC).
 //
-//	go install github.com/mtgban/mtgban-website/cmd/tcgcsvd@latest
+//	go install github.com/mtgban/tcgcsv/cmd/tcgcsvd@latest
 //
 //	tcgcsvd -games                       # what we ingest, and from when
 //	tcgcsvd -daily                       # today's prices for every game
@@ -27,7 +27,7 @@
 // tcgcsv has not served the archives since September 2026, so -daily is the only
 // job that stores prices today: a backfill gives up after one refused day and
 // stores the current snapshot when the requested range covers it. See
-// docs/tcgcsv-archive-withdrawal.md.
+// docs/archive-withdrawal.md.
 package main
 
 import (

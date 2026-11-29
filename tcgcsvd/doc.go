@@ -1,7 +1,7 @@
 /*
 Package tcgcsvd ingests TCGplayer prices and product catalogs for the non-Magic
 games from tcgcsv.com into the shared price database. It is the ingestion half
-of the tcgcsv work, split out of the web server, which no longer runs it:
+of the tcgcsv work, split out of mtgban-website, which no longer runs it:
 cmd/tcgcsvd runs the jobs as a standalone process with no web server,
 datastore, or template stack attached, on the schedule in
 .github/workflows/tcgcsvd.yml.
@@ -19,7 +19,7 @@ how a gap left by a missed daily run gets closed, and how a newly added game
 gets its history — while tcgcsv serves the archives. It has not since September
 2026: every date under /archive/ answers 403, so a backfill now stores the
 current snapshot when the requested range covers it and fails naming the range
-when it doesn't. docs/tcgcsv-archive-withdrawal.md has the notice tcgcsv serves
+when it doesn't. docs/archive-withdrawal.md has the notice tcgcsv serves
 and what that leaves reachable.
 
 Products (Service.SyncProducts) refreshes the tcg_products catalog — names,
@@ -92,7 +92,7 @@ refresh of the current catalog every time:
 # Running it
 
 As a library, from a process that already has a *timeseries.Client
-(cmd/tcgcsvd is the only one; the website does not import this package):
+(cmd/tcgcsvd is the only one):
 
 	svc, err := tcgcsvd.New(*cfg.TCGCSVConfig, db, tcgcsvd.WithNotifier(notify))
 	err = svc.WithCrawlLock(ctx, "daily", func() error { return svc.IngestLatest(ctx) })
@@ -102,7 +102,7 @@ reach the run mid-crawl.
 
 As a standalone process, one job per invocation, exiting when it finishes:
 
-	go install github.com/mtgban/mtgban-website/cmd/tcgcsvd@latest
+	go install github.com/mtgban/tcgcsv/cmd/tcgcsvd@latest
 	tcgcsvd -config config.json -daily
 	tcgcsvd -config config.json -backfill -categories 71 -from 2026-07-08 -to 2026-07-14 -force
 

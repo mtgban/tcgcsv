@@ -1,9 +1,9 @@
 # When tcgcsv withdrew the price archive
 
-Background for #577: the non-Magic price history came from tcgcsv's daily
-archives, those archives stopped being served in September 2026, and
-nothing noticed. This is what happened, what ingestion does about it, and
-what would have to change if it comes back.
+Background for mtgban/mtgban-website#577: the non-Magic price history came
+from tcgcsv's daily archives, those archives stopped being served in
+September 2026, and nothing noticed. This is what happened, what ingestion
+does about it, and what would have to change if it comes back.
 
 ## What went away
 

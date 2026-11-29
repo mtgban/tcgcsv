@@ -93,7 +93,7 @@ func priceToRow(date string, categoryID int, p tcgcsv.Price) priceRow {
 //
 // Only the archive can reach a past day, and tcgcsv has not served it since
 // September 2026, so a range wholly in the past currently fails whatever is
-// asked for here. See docs/tcgcsv-archive-withdrawal.md.
+// asked for here. See docs/archive-withdrawal.md.
 type BackfillOptions struct {
 	// From and To bound the range, inclusive. Empty From starts at the archive
 	// epoch; empty To ends today (UTC).

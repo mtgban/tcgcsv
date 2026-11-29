@@ -1,18 +1,20 @@
-# tcgcsvd
+# tcgcsv
 
-Ingests TCGplayer prices and product catalogs for the non-Magic games from
-[tcgcsv.com](https://tcgcsv.com) into the shared price database.
+A client for [tcgcsv.com](https://tcgcsv.com) and `tcgcsvd`, the command that
+ingests TCGplayer prices and product catalogs for the non-Magic games from it
+into the shared price database. The price database client is the `timeseries`
+package of `mtgban-website`.
 
 tcgcsv stopped serving its daily price archives in September 2026, so the live
 per-group price files are the only source of prices right now and history is out
 of reach. The archive reader stays here because the archives are still being
-recorded upstream, just not published; `docs/tcgcsv-archive-withdrawal.md` has
+recorded upstream, just not published; `docs/archive-withdrawal.md` has
 the notice tcgcsv serves and what a backfill can still do.
 
 This is a library plus a standalone binary. `cmd/tcgcsvd` runs the jobs as its
-own process, with no web server, datastore, or template stack loaded, and the
-website no longer ingests: `.github/workflows/tcgcsvd.yml` runs them on a
-schedule. The two scheduled jobs take a cross-process Postgres advisory lock
+own process, with no web server, datastore, or template stack loaded, and
+`.github/workflows/tcgcsvd.yml` in this repository runs them on a schedule.
+The two scheduled jobs take a cross-process Postgres advisory lock
 before crawling, so two runs never hit tcgcsv.com at once; a run that loses the
 lock says so and exits 0. The backfill's
 archive walk stays outside the lock on purpose — it is operator-driven and can
@@ -23,7 +25,7 @@ mode does not keep: where `sql_config` points at one, set its `direct_port` to
 Postgres's own port.
 
 ```
-go install github.com/mtgban/mtgban-website/cmd/tcgcsvd@latest
+go install github.com/mtgban/tcgcsv/cmd/tcgcsvd@latest
 ```
 
 ## The chosen categories
@@ -146,18 +148,20 @@ archive as withdrawn rather than stopping on the extractor.
 
 ## Configuration
 
-`-config` takes a local path or a `b2://` URL, the same two schemes the server
-accepts, and falls back to `$BAN_CONFIG_PATH`. A b2 URL needs `BAN_CONFIG_KEY`
-and `BAN_CONFIG_SECRET` in the environment. Only these keys are read; the rest
-of the server's config is ignored, so the deployed file works unchanged:
+`-config` takes a local path or a `b2://` URL, and falls back to
+`$BAN_CONFIG_PATH`. A b2 URL needs `BAN_CONFIG_KEY` and `BAN_CONFIG_SECRET` in
+the environment. The config is a JSON file of its own; the `TCGCSVD_CONFIG`
+secret the workflow writes out is just these keys. Only these are read:
 
 - `sql_config` — the price database (a read-only client is refused, loudly,
   rather than reporting a clean run that wrote nothing)
-- `infrastructure_path` is no longer read: put `sql_config` in the config itself
 - `tcgcsv_config` — the chosen categories and the User-Agent
 - `discord.server_webhook_url` (optional): the binary posts a daily run's
   success with its row count and the backfill's notice there; failures are
   posted by the workflow's report step, not the binary
+
+Other keys are ignored, so a website config works only if it has `sql_config`
+inline: `infrastructure_path` is not read.
 
 The ingest always writes the long `prices` table, and gates each category on
 the newest `price_dates` day under TCGplayer Mid, High or Direct Low (5 to 7),
@@ -221,7 +225,7 @@ WantedBy=timers.target
 
 ## As a library
 
-`cmd/tcgcsvd` is the package's only caller; the website does not import it.
+`cmd/tcgcsvd` is the package's only caller.
 A caller with a `*timeseries.Client` of its own would run a job like this:
 
 ```go
