@@ -43,12 +43,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mtgban/mtgban-website/internal/infrastructure"
-	"github.com/mtgban/mtgban-website/internal/notify"
-	"github.com/mtgban/mtgban-website/tcgcsv"
-	"github.com/mtgban/mtgban-website/tcgcsvd"
 	"github.com/mtgban/mtgban-website/timeseries"
 	"github.com/mtgban/simplecloud"
+	"github.com/mtgban/tcgcsv"
+	"github.com/mtgban/tcgcsv/internal/notify"
+	"github.com/mtgban/tcgcsv/tcgcsvd"
 )
 
 // config is the subset of the server's config.json this service reads. Unknown
@@ -81,14 +80,6 @@ func loadConfig(ctx context.Context, path string) (*config, error) {
 	err := readJSON(ctx, path, &cfg)
 	if err != nil {
 		return nil, err
-	}
-	if cfg.InfrastructurePath != "" {
-		var file infrastructure.Config
-		err = readJSON(ctx, cfg.InfrastructurePath, &file)
-		if err != nil {
-			return nil, err
-		}
-		cfg.SQLConfig = infrastructure.Config{SQLConfig: cfg.SQLConfig}.Over(file).SQLConfig
 	}
 	if cfg.SQLConfig == nil {
 		return nil, fmt.Errorf("%s: no sql_config section; there is no price database to write to", path)

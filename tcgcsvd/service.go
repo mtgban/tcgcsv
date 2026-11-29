@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mtgban/mtgban-website/tcgcsv"
 	"github.com/mtgban/mtgban-website/timeseries"
+	"github.com/mtgban/tcgcsv"
 )
 
 // Store is the slice of the price database the ingest jobs touch.

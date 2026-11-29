@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mtgban/mtgban-website/tcgcsv"
 	"github.com/mtgban/mtgban-website/timeseries"
+	"github.com/mtgban/tcgcsv"
 )
 
 // recordingStore keeps what was upserted and answers the freshness gate with a

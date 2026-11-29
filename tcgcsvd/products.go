@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/mtgban/mtgban-website/tcgcsv"
 	"github.com/mtgban/mtgban-website/timeseries"
+	"github.com/mtgban/tcgcsv"
 )
 
 // productToRow maps a tcgcsv product into a tcg_products catalog row, pulling

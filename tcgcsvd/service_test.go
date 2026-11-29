@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mtgban/mtgban-website/tcgcsv"
 	"github.com/mtgban/mtgban-website/timeseries"
+	"github.com/mtgban/tcgcsv"
 )
 
 // stubStore satisfies Store without a database; the tests here only exercise

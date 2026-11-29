@@ -7,8 +7,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/mtgban/mtgban-website/tcgcsv"
 	"github.com/mtgban/mtgban-website/timeseries"
+	"github.com/mtgban/tcgcsv"
 )
 
 // priceRow is one tcgcsv price as ingested: a game's prices for a TCGplayer
