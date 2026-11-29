@@ -43,7 +43,7 @@ concurrency:
 
 jobs:
   ingest:
-    if: github.repository == 'mtgban/mtgban-website'
+    if: github.repository == 'mtgban/tcgcsv'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     permissions:

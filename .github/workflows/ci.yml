@@ -1,0 +1,62 @@
+name: 'Run CI'
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -s -l .)
+          if [ -n "$unformatted" ]; then
+            echo "these files are not gofmt-ed:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Check go.mod has no replace
+        run: |
+          if grep -Eq '^[[:space:]]*(replace\b)' go.mod; then
+            echo "go.mod must not carry a replace directive"
+            exit 1
+          fi
+
+      - name: go vet ./...
+        run: go vet ./...
+
+      - name: Lint
+        run: |
+          go run github.com/mgechev/revive@v1.17.1 \
+            -set_exit_status -config .revive.toml ./...
+
+      # Pinned, since a new release finding new things would fail a build
+      # that changed nothing.
+      - name: Staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
+
+      # Not pinned: the verdict follows the vulnerability database.
+      - name: Govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+      - name: go build ./...
+        run: go build ./...
+
+      - name: go test ./...
+        run: go test ./...
