@@ -160,8 +160,7 @@ secret the workflow writes out is just these keys. Only these are read:
   success with its row count and the backfill's notice there; failures are
   posted by the workflow's report step, not the binary
 
-Other keys are ignored, so a website config works only if it has `sql_config`
-inline: `infrastructure_path` is not read.
+Other keys are ignored; `sql_config` must be inline in this file.
 
 The ingest always writes the long `prices` table, and gates each category on
 the newest `price_dates` day under TCGplayer Mid, High or Direct Low (5 to 7),
