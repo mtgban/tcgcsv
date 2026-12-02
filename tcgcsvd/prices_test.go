@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -65,11 +67,12 @@ func (s *recordingStore) stored() []timeseries.LongPrice {
 const pricesPerFakeProduct = 4
 
 // fakeTCGCSV stands in for tcgcsv.com: one game, one group, one price, and an
-// /archive/ tree that answers with archiveStatus. emptyGroups serves the game
-// with no groups at all.
+// /archive/ tree that answers with archiveStatus, or serves archiveFile for
+// 2026-11-30 when it is set. emptyGroups serves the game with no groups at all.
 type fakeTCGCSV struct {
 	lastUpdated   time.Time
 	archiveStatus int
+	archiveFile   string
 	emptyGroups   bool
 
 	mu           sync.Mutex
@@ -85,6 +88,14 @@ func (f *fakeTCGCSV) handler() http.Handler {
 			f.mu.Lock()
 			f.archiveCalls++
 			f.mu.Unlock()
+			if f.archiveFile != "" {
+				if r.URL.Path != "/archive/tcgplayer/prices-2026-11-30.ppmd.7z" {
+					http.NotFound(w, r)
+					return
+				}
+				http.ServeFile(w, r, f.archiveFile)
+				return
+			}
 			w.WriteHeader(f.archiveStatus)
 			fmt.Fprint(w, "the price archive has been temporarily removed")
 		case r.URL.Path == "/tcgplayer/71/groups" && f.emptyGroups:
@@ -266,6 +277,61 @@ func TestBackfillArchiveEntirelyMissingRange(t *testing.T) {
 	today := time.Now().UTC().Truncate(24 * time.Hour)
 	if err := svc.backfillFromArchive(context.Background(), svc.Games(), today.AddDate(0, 0, -1), today, false); err != nil {
 		t.Errorf("yesterday..today before tcgcsv's refresh: %v", err)
+	}
+}
+
+// archiveFixture is the root package's three-entry archive for 2026-11-30:
+// Lorcana group 17690 holds 20 prices and 80 set price columns.
+const archiveFixture = "../testdata/prices-2026-11-30.ppmd.7z"
+
+func need7z(t *testing.T) {
+	t.Helper()
+	for _, bin := range []string{"7z", "7za", "7zr"} {
+		if _, err := exec.LookPath(bin); err == nil {
+			return
+		}
+	}
+	// The deploy workflow's backfill relies on ubuntu-latest shipping 7z.
+	if os.Getenv("CI") != "" {
+		t.Fatal("no 7z binary")
+	}
+	t.Skip("no 7z binary")
+}
+
+// A day the archive serves is stored for the configured games only, every row
+// under that day.
+func TestBackfillStoresAnArchivedDay(t *testing.T) {
+	need7z(t)
+	fake := &fakeTCGCSV{archiveFile: archiveFixture}
+	store := &recordingStore{}
+	svc, _ := fakeService(t, fake, store)
+
+	day := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	if err := svc.backfillFromArchive(context.Background(), svc.Games(), day, day, false); err != nil {
+		t.Fatalf("backfillFromArchive: %v", err)
+	}
+	rows := store.stored()
+	if len(rows) != 80 {
+		t.Fatalf("stored %d rows, want Lorcana's 80", len(rows))
+	}
+	for _, r := range rows {
+		if r.Date != "2026-11-30" || r.BanID>>40 != 71 {
+			t.Fatalf("stored %+v, want only category 71 on 2026-11-30", r)
+		}
+	}
+}
+
+// An archive that holds none of the configured games' prices fails the run:
+// it looks the same as an extractor that unpacks nothing.
+func TestBackfillFailsOnAnArchiveWithNothingWanted(t *testing.T) {
+	need7z(t)
+	svc, _ := fakeService(t, &fakeTCGCSV{archiveFile: archiveFixture}, &recordingStore{})
+	svc.games = []tcgcsv.GameConfig{{Name: "Cardfight!! Vanguard", CategoryID: tcgcsv.CategoryVanguard}}
+
+	day := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	err := svc.backfillFromArchive(context.Background(), svc.Games(), day, day, false)
+	if err == nil || !strings.Contains(err.Error(), "extracted 0 rows") {
+		t.Errorf("backfillFromArchive = %v, want the 0-rows failure", err)
 	}
 }
 
