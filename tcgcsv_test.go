@@ -2,6 +2,7 @@ package tcgcsv
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -26,8 +27,8 @@ func TestGroupsAndUserAgent(t *testing.T) {
 		if r.URL.Path != "/tcgplayer/71/groups" {
 			t.Errorf("unexpected path %q", r.URL.Path)
 		}
-		w.Write([]byte(`{"totalItems":1,"success":true,"errors":[],"results":[
-			{"groupId":17690,"name":"D23 Promos","abbreviation":"D23","isSupplemental":true,"categoryId":71}]}`))
+		fmt.Fprint(w, `{"totalItems":1,"success":true,"errors":[],"results":[
+			{"groupId":17690,"name":"D23 Promos","abbreviation":"D23","isSupplemental":true,"categoryId":71}]}`)
 	}))
 	defer srv.Close()
 
@@ -45,9 +46,9 @@ func TestGroupsAndUserAgent(t *testing.T) {
 
 func TestPricesNullHandling(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"success":true,"errors":[],"results":[
+		fmt.Fprint(w, `{"success":true,"errors":[],"results":[
 			{"productId":454229,"lowPrice":1250.0,"midPrice":1250.0,"highPrice":1250.0,"marketPrice":null,"directLowPrice":null,"subTypeName":"Holofoil"},
-			{"productId":454231,"lowPrice":1000.0,"midPrice":1000.0,"highPrice":1000.0,"marketPrice":925.99,"directLowPrice":null,"subTypeName":"Holofoil"}]}`))
+			{"productId":454231,"lowPrice":1000.0,"midPrice":1000.0,"highPrice":1000.0,"marketPrice":925.99,"directLowPrice":null,"subTypeName":"Holofoil"}]}`)
 	}))
 	defer srv.Close()
 
@@ -91,7 +92,7 @@ func TestLastUpdatedParsing(t *testing.T) {
 		if r.URL.Path != "/last-updated.txt" {
 			t.Errorf("unexpected path %q", r.URL.Path)
 		}
-		w.Write([]byte("2026-06-30T20:05:27+0000\n"))
+		fmt.Fprint(w, "2026-06-30T20:05:27+0000\n")
 	}))
 	defer srv.Close()
 
@@ -112,7 +113,7 @@ func TestRetryThenSuccess(t *testing.T) {
 			http.Error(w, "busy", http.StatusServiceUnavailable)
 			return
 		}
-		w.Write([]byte(`{"success":true,"errors":[],"results":[]}`))
+		fmt.Fprint(w, `{"success":true,"errors":[],"results":[]}`)
 	}))
 	defer srv.Close()
 
@@ -142,7 +143,7 @@ func TestRetryExhausted(t *testing.T) {
 
 func TestUnsuccessfulEnvelope(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"success":false,"errors":["bad category"],"results":[]}`))
+		fmt.Fprint(w, `{"success":false,"errors":["bad category"],"results":[]}`)
 	}))
 	defer srv.Close()
 
