@@ -39,7 +39,7 @@ we carry.
 
 ```json
 "tcgcsv_config": {
-  "user_agent": "mtgban-website (+https://mtgban.com)",
+  "user_agent": "mtgban-tcgcsv (+https://mtgban.com)",
   "games": [
     {"name": "Yu-Gi-Oh!",           "category_id": 2},
     {"name": "Pokemon",             "category_id": 3},

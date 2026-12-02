@@ -1,7 +1,7 @@
 // Package tcgcsv is a client for tcgcsv.com, a public daily mirror and
 // historical archive of TCGplayer's catalog and pricing. It exposes the
-// category -> group -> products/prices hierarchy used to ingest multi-game
-// prices (Lorcana first) into the long prices table.
+// category -> group -> products/prices hierarchy used to ingest the non-Magic
+// games' prices into the long prices table.
 //
 // Etiquette (per tcgcsv.com/faq): a descriptive User-Agent is required,
 // requests are throttled, and a full sync should run at most once per 24h. Use
@@ -23,7 +23,7 @@ import (
 // except last-updated.txt which sits at the root.
 const DefaultBaseURL = "https://tcgcsv.com"
 
-const defaultUserAgent = "mtgban-website (+https://mtgban.com)"
+const defaultUserAgent = "mtgban-tcgcsv (+https://mtgban.com)"
 
 // Per-request timeouts. These bound a single attempt (connect through reading
 // the full body), applied via the request context; the daily price archive is
@@ -35,9 +35,9 @@ const (
 )
 
 // Known TCGplayer category ids, for reference and config. Magic (category 1) is
-// intentionally absent: the Magic snapshot writes its long rows, keyed by
-// mtgjson uuid. Categories 21, 69, and 70 are junk per the tcgcsv FAQ and should
-// not be ingested.
+// intentionally absent: its prices are keyed by mtgjson uuid and come from
+// another pipeline. Categories 21, 69, and 70 are junk per the tcgcsv FAQ and
+// should not be ingested.
 const (
 	CategoryYuGiOh            = 2
 	CategoryPokemon           = 3

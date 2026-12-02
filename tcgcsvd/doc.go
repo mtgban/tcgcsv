@@ -42,7 +42,7 @@ from tcgcsv.com's full category list: a game we don't list is never fetched and
 never stored, so the config file is the single place that decides what we carry.
 
 	"tcgcsv_config": {
-	  "user_agent": "mtgban-website (+https://mtgban.com)",
+	  "user_agent": "mtgban-tcgcsv (+https://mtgban.com)",
 	  "games": [
 	    {"name": "Pokemon", "category_id": 3},
 	    {"name": "Disney Lorcana", "category_id": 71}
