@@ -47,7 +47,7 @@ func posted(t *testing.T, posts <-chan string) string {
 func TestPostCutsToWhatDiscordAccepts(t *testing.T) {
 	hook, posts := webhook(t, http.StatusNoContent)
 
-	Post(hook, "test", "fits", false)
+	Post(hook, "test", "fits")
 	got := posted(t, posts)
 	if got != "fits" {
 		t.Errorf("posted %q, want the message as it is", got)
@@ -55,7 +55,7 @@ func TestPostCutsToWhatDiscordAccepts(t *testing.T) {
 
 	// The two bytes of "é" sit either side of the cut.
 	kept := strings.Repeat("a", maxContent-1)
-	Post(hook, "test", kept+"é"+strings.Repeat("b", 100), false)
+	Post(hook, "test", kept+"é"+strings.Repeat("b", 100))
 	got = posted(t, posts)
 	if got != kept {
 		t.Errorf("posted %d bytes ending %q, want the %d before the cut rune", len(got), got[max(0, len(got)-4):], len(kept))
@@ -70,7 +70,7 @@ func TestPostLogsARefusal(t *testing.T) {
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(prev) })
 
-	Post(hook, "panic", "refused", false)
+	Post(hook, "panic", "refused")
 	if !strings.Contains(logged.String(), "notify: panic post refused: 400 Bad Request") {
 		t.Errorf("logged %q, want the refusal", logged.String())
 	}
@@ -86,28 +86,12 @@ func TestPostKeepsTheTokenOutOfTheLog(t *testing.T) {
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(prev) })
 
-	Post(down.URL+"/api/webhooks/1/SECRET", "panic", "unsent", false)
+	Post(down.URL+"/api/webhooks/1/SECRET", "panic", "unsent")
 	got := logged.String()
 	if strings.Contains(got, "SECRET") {
 		t.Errorf("logged %q, want no token", got)
 	}
 	if !strings.Contains(got, "notify: panic post failed: ") || !strings.Contains(got, "connection refused") {
 		t.Errorf("logged %q, want the kind and the failure", got)
-	}
-}
-
-// Send says whether the message went through, for a caller that tries
-// again later.
-func TestSendReturnsTheRefusal(t *testing.T) {
-	hook, _ := webhook(t, http.StatusTooManyRequests)
-	err := Send(hook, "stale", "refused", false)
-	if err == nil || !strings.Contains(err.Error(), "429") {
-		t.Errorf("err = %v, want the 429", err)
-	}
-
-	hook, _ = webhook(t, http.StatusNoContent)
-	err = Send(hook, "stale", "accepted", false)
-	if err != nil {
-		t.Errorf("err = %v, want none", err)
 	}
 }
