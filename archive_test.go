@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -56,6 +57,57 @@ func TestFetchPriceArchiveMissingDay(t *testing.T) {
 	}
 	if found || byCat != nil {
 		t.Errorf("found=%v byCategory=%v, want false/nil", found, byCat)
+	}
+}
+
+// tcgcsv answers 429 to archive requests closer together than archiveThrottle,
+// so consecutive days must be spaced by it even with the client throttle off.
+func TestFetchPriceArchivePaced(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(http.NotFound))
+	defer srv.Close()
+
+	const gap = 50 * time.Millisecond
+	c := testClient(srv.URL)
+	c.archiveThrottle = gap
+	begin := time.Now()
+	for day := range 3 {
+		if _, _, err := c.FetchPriceArchive(context.Background(), ArchiveEpoch.AddDate(0, 0, day), nil); err != nil {
+			t.Fatalf("FetchPriceArchive: %v", err)
+		}
+	}
+	if elapsed := time.Since(begin); elapsed < 2*gap {
+		t.Errorf("3 archive requests took %v, want at least %v between each", elapsed, gap)
+	}
+}
+
+// A 429 is how a client learns it went too fast, so its retry must wait the
+// archive gap too. retryWait is 0 in testClient, leaving only archiveThrottle
+// to space the two requests.
+func TestFetchPriceArchiveRetryPaced(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			http.Error(w, "Limit requests to 1 request every 5 seconds.", http.StatusTooManyRequests)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	const gap = 50 * time.Millisecond
+	c := testClient(srv.URL)
+	c.archiveThrottle = gap
+	begin := time.Now()
+	if _, _, err := c.FetchPriceArchive(context.Background(), ArchiveEpoch, nil); err != nil {
+		t.Fatalf("FetchPriceArchive: %v", err)
+	}
+	if n := calls.Load(); n != 2 {
+		t.Fatalf("server was hit %d times, want 2 (a 429, then its retry)", n)
+	}
+	// Timed at the client: the retry cannot be sent before begin+gap, whereas
+	// arrival times at the server also carry the first request's latency.
+	if elapsed := time.Since(begin); elapsed < gap {
+		t.Errorf("the retry came %v after the 429'd request, want at least %v", elapsed, gap)
 	}
 }
 

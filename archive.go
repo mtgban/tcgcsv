@@ -54,7 +54,7 @@ func find7z() (string, error) {
 func (c *Client) FetchPriceArchive(ctx context.Context, date time.Time, wantCategories map[int]bool) (byCategory map[int][]Price, found bool, err error) {
 	dateStr := date.Format("2006-01-02")
 	url := fmt.Sprintf("%s/archive/tcgplayer/prices-%s.ppmd.7z", c.baseURL, dateStr)
-	body, status, err := c.do(ctx, url, archiveTimeout)
+	body, status, err := c.do(ctx, url, archiveTimeout, c.archiveThrottle)
 	if err != nil {
 		return nil, false, err
 	}

@@ -16,6 +16,7 @@ func testClient(baseURL string) *Client {
 	c := NewClient(Config{UserAgent: "test-agent/9.9"})
 	c.baseURL = baseURL
 	c.throttle = 0
+	c.archiveThrottle = 0
 	c.retryWait = 0
 	return c
 }
