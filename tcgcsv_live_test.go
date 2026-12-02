@@ -11,12 +11,12 @@ import (
 // unless TCGCSV_LIVE is set, so ordinary `go test` and CI never make network
 // calls. Run with:
 //
-//	TCGCSV_LIVE=1 go test ./tcgcsv/ -run TestTCGCSVLive -v
+//	TCGCSV_LIVE=1 go test . -run Live -v
 func TestTCGCSVLive(t *testing.T) {
 	if os.Getenv("TCGCSV_LIVE") == "" {
 		t.Skip("TCGCSV_LIVE not set; skipping live tcgcsv.com test")
 	}
-	c := NewClient(Config{UserAgent: "mtgban-website-test/1.0 (+https://mtgban.com)"})
+	c := NewClient(Config{UserAgent: "mtgban-tcgcsv-test/1.0 (+https://mtgban.com)"})
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -75,7 +75,7 @@ func TestFetchPriceArchiveLive(t *testing.T) {
 	if os.Getenv("TCGCSV_LIVE") == "" {
 		t.Skip("TCGCSV_LIVE not set; skipping live tcgcsv.com archive test")
 	}
-	c := NewClient(Config{UserAgent: "mtgban-website-test/1.0 (+https://mtgban.com)"})
+	c := NewClient(Config{UserAgent: "mtgban-tcgcsv-test/1.0 (+https://mtgban.com)"})
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
