@@ -6,6 +6,11 @@ on:
     branches:
       - master
 
+# A push that supersedes another stops it rather than racing it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -58,5 +63,5 @@ jobs:
       - name: go build ./...
         run: go build ./...
 
-      - name: go test ./...
-        run: go test ./...
+      - name: go test -race ./...
+        run: go test -race ./...
