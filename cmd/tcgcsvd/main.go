@@ -161,7 +161,7 @@ func main() {
 		// Synchronous on purpose: a one-shot process would exit before a
 		// backgrounded post ever left the machine.
 		opts = append(opts, tcgcsvd.WithNotifier(func(kind, message string) {
-			notify.Post(cfg.Discord.ServerWebhookURL, kind, message, false)
+			notify.Post(cfg.Discord.ServerWebhookURL, kind, message)
 		}))
 	}
 	svc, err := tcgcsvd.New(*cfg.TCGCSVConfig, db, opts...)
