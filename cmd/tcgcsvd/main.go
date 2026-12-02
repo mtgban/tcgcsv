@@ -2,9 +2,8 @@
 // server: the daily price pull, the weekly product catalog sync, and the
 // historical backfill. It reads a config of its own: a JSON file with
 // sql_config, tcgcsv_config, and discord.server_webhook_url for its job
-// reports. Other keys are ignored, so a website config works only if it has
-// sql_config inline. It runs
-// the two scheduled jobs under a cross-process crawl lock, so two tcgcsvd runs
+// reports. Other keys are ignored; sql_config must be inline in this file. It
+// runs the two scheduled jobs under a cross-process crawl lock, so two tcgcsvd runs
 // (two workflow runs, or a workflow run and one by hand) never both crawl
 // tcgcsv.com at once.
 // The backfill stays outside that lock, as it does everywhere else: it is
@@ -55,9 +54,7 @@ import (
 type config struct {
 	SQLConfig    *timeseries.SQLConfig `json:"sql_config"`
 	TCGCSVConfig *tcgcsv.Config        `json:"tcgcsv_config"`
-	// InfrastructurePath is decoded only, to name it in the missing sql_config error.
-	InfrastructurePath string `json:"infrastructure_path"`
-	Discord            struct {
+	Discord      struct {
 		ServerWebhookURL string `json:"server_webhook_url"`
 	} `json:"discord"`
 }
@@ -81,9 +78,6 @@ func loadConfig(ctx context.Context, path string) (*config, error) {
 		return nil, err
 	}
 	if cfg.SQLConfig == nil {
-		if cfg.InfrastructurePath != "" {
-			return nil, fmt.Errorf("%s: no sql_config section (infrastructure_path is no longer read); there is no price database to write to", path)
-		}
 		return nil, fmt.Errorf("%s: no sql_config section; there is no price database to write to", path)
 	}
 	if cfg.TCGCSVConfig == nil || len(cfg.TCGCSVConfig.Games) == 0 {

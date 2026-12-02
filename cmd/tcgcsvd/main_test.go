@@ -22,31 +22,15 @@ func writeFile(t *testing.T, dir, name, body string) string {
 
 const testGames = `"tcgcsv_config": {"games": [{"category": 1}]}`
 
-// infrastructure_path is decoded but never opened.
-func TestLoadConfigIgnoresInfrastructurePath(t *testing.T) {
+func TestLoadConfigReadsSQLConfig(t *testing.T) {
 	dir := t.TempDir()
-	missing := filepath.ToSlash(filepath.Join(dir, "missing.json"))
-	path := writeFile(t, dir, "config.json", `{"infrastructure_path": "`+missing+`", "sql_config": {"dbname": "own_prices"}, `+testGames+`}`)
+	path := writeFile(t, dir, "config.json", `{"sql_config": {"dbname": "own_prices"}, `+testGames+`}`)
 	cfg, err := loadConfig(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.SQLConfig.DBName != "own_prices" {
 		t.Errorf("sql_config %+v, want the config's own", cfg.SQLConfig)
-	}
-}
-
-func TestLoadConfigNoSQLConfigNamesInfrastructurePath(t *testing.T) {
-	dir := t.TempDir()
-	path := writeFile(t, dir, "config.json", `{"infrastructure_path": "infra.json", `+testGames+`}`)
-	_, err := loadConfig(context.Background(), path)
-	if err == nil {
-		t.Fatal("loadConfig succeeded without sql_config")
-	}
-	for _, want := range []string{"no sql_config", "infrastructure_path is no longer read"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q lacks %q", err, want)
-		}
 	}
 }
 
@@ -59,9 +43,6 @@ func TestLoadConfigNoSQLConfig(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "no sql_config") {
 		t.Errorf("error %q lacks %q", err, "no sql_config")
-	}
-	if strings.Contains(err.Error(), "infrastructure_path") {
-		t.Errorf("error %q names infrastructure_path", err)
 	}
 }
 
