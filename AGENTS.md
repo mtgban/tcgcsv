@@ -17,7 +17,8 @@ database client is `github.com/mtgban/mtgban-website/timeseries`.
 - `internal/notify/`: Discord webhook posts for job reports.
 
 `README.md` and `tcgcsvd/doc.go` describe the jobs and the config;
-`docs/archive-withdrawal.md` covers tcgcsv's withdrawn price archive.
+`docs/price-archive.md` covers tcgcsv's price archive: its request limits and
+the snapshot fallback when it is withdrawn.
 
 ## Gates
 

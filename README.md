@@ -5,11 +5,10 @@ ingests TCGplayer prices and product catalogs for the non-Magic games from it
 into the shared price database. The price database client is the `timeseries`
 package of `mtgban-website`.
 
-tcgcsv stopped serving its daily price archives in September 2026, so the live
-per-group price files are the only source of prices right now and history is out
-of reach. The archive reader stays here because the archives are still being
-recorded upstream, just not published; `docs/archive-withdrawal.md` has
-the notice tcgcsv serves and what a backfill can still do.
+Prices come from two places: the live per-group price files, which the daily
+job reads, and tcgcsv's daily price archive back to 2024-02-08, which the
+backfill reads. `docs/price-archive.md` covers the archive's request limits and
+what a backfill does if tcgcsv withdraws it.
 
 This is a library plus a standalone binary. `cmd/tcgcsvd` runs the jobs as its
 own process, with no web server, datastore, or template stack loaded, and
@@ -81,26 +80,29 @@ are, so a typo can't read as a clean backfill that quietly wrote nothing.
 
 ## Adding a game
 
-Add one entry to `tcgcsv_config.games`, then run the daily job:
+Add one entry to `tcgcsv_config.games`, then backfill it before the daily job
+first runs:
 
 ```
+tcgcsvd -config config.json -backfill -categories <id>
 tcgcsvd -config config.json -daily
 ```
 
-A game with no rows has an empty freshness cursor, so the daily pull ingests it
-on its first run while the games already holding the snapshot date skip it. While
-the archive is withdrawn that is all the history a new game gets: one day, plus
-one a day from there.
+Backfill keeps a per-category resume cursor — the newest date already stored for
+that category — and skips any day at or below it, so a game with no rows pulls
+every day back to the archive epoch (2024-02-08) while the games that are already
+current skip all of them. Nothing already stored is re-ingested or disturbed. Once
+a daily run has stored the game's first day, the cursor is past its history, and
+backfilling it takes `-from 2024-02-08`.
 
-Backfill is how the rest arrives once tcgcsv serves the archives again. It keeps
-a per-category resume cursor — the newest date already stored for that category —
-and skips any day at or below it, so a game added today pulls every day back to
-the archive epoch (2024-02-08) while the games that are already current skip all
-of them. Nothing already stored is re-ingested or disturbed.
+A game with no rows also has an empty freshness cursor, so the daily pull ingests
+it on its first run while the games already holding the snapshot date skip it.
 
 The archives are per-day, not per-game: a day that any category still needs is
 downloaded once and the wanted categories are extracted from it. Adding the
-eleventh game costs one pass over ~900 archives, not eleven.
+eleventh game costs one pass over ~1,000 archives, not eleven, at no more than one
+request every 5 seconds. tcgcsv asks for each archive to be downloaded once, so
+add games together rather than one at a time.
 
 Catalog rows (names, collector numbers, rarities, images) are separate and have
 no cursor — `-products` is a full refresh of the current catalog every time, so
@@ -112,7 +114,7 @@ run it once after adding a game and weekly thereafter.
 |---|---|---|
 | `-daily` | Pulls tcgcsv's current snapshot for every configured game, one request per group. Gates on tcgcsv's `last-updated`, so extra runs are cheap no-ops. | daily, after tcgcsv's ~20:00 UTC refresh |
 | `-products` | Refreshes the `tcg_products` catalog for every configured game. | weekly |
-| `-backfill` | Fills prices from the daily archives over a date range. With the archives withdrawn it stores the current snapshot instead, when the range covers it. | on demand |
+| `-backfill` | Fills prices from the daily archives over a date range, one archive request per 5 seconds at most. If tcgcsv withdraws the archives it stores the current snapshot instead, when the range covers it. | on demand |
 
 ```
 tcgcsvd -config config.json -daily
@@ -133,18 +135,18 @@ Backfill flags:
 - The upsert is keyed on `(date, category, product, sub-type)`, so re-covering
   stored days overwrites them in place instead of duplicating them.
 
-While the archives are withdrawn, a backfill gives up after one refused day and
-stores the current snapshot in its place — the run above with no arguments still
-leaves every game current, and posts a Discord notice saying which range stayed
-missing. The last of the four examples, a range wholly in the past, fails instead
-and names it: today's prices are not what it asked for, and what it asked for is
-gone.
+If tcgcsv withdraws the archives (every date answers 403), a backfill gives up
+after one refused day and stores the current snapshot in its place — the run above
+with no arguments still leaves every game current, and posts a Discord notice
+saying which range stayed missing. The last of the four examples, a range wholly
+in the past, fails instead and names it: today's prices are not what it asked for,
+and what it asked for is out of reach.
 
 Backfill shells out to a `7z` binary (`p7zip` / `7zz`): the archives use solid
 PPMd compression that pure-Go readers do not reliably decode. A missing binary
-ends the run on its first day rather than failing 900 times, and it is looked for
-only once an archive downloads, so a box without `p7zip` still reports the
-archive as withdrawn rather than stopping on the extractor.
+ends the run on its first day rather than failing 1,000 times, and it is looked for
+only once an archive downloads, so a box without `p7zip` still reports a
+withdrawn archive as withdrawn rather than stopping on the extractor.
 
 ## Configuration
 
