@@ -65,10 +65,12 @@ func (s *recordingStore) stored() []timeseries.LongPrice {
 const pricesPerFakeProduct = 4
 
 // fakeTCGCSV stands in for tcgcsv.com: one game, one group, one price, and an
-// /archive/ tree that answers with archiveStatus.
+// /archive/ tree that answers with archiveStatus. emptyGroups serves the game
+// with no groups at all.
 type fakeTCGCSV struct {
 	lastUpdated   time.Time
 	archiveStatus int
+	emptyGroups   bool
 
 	mu           sync.Mutex
 	archiveCalls int
@@ -85,8 +87,12 @@ func (f *fakeTCGCSV) handler() http.Handler {
 			f.mu.Unlock()
 			w.WriteHeader(f.archiveStatus)
 			fmt.Fprint(w, "the price archive has been temporarily removed")
+		case r.URL.Path == "/tcgplayer/71/groups" && f.emptyGroups:
+			fmt.Fprint(w, `{"success":true,"errors":[],"results":[]}`)
 		case r.URL.Path == "/tcgplayer/71/groups":
 			fmt.Fprint(w, `{"success":true,"errors":[],"results":[{"groupId":17690,"name":"D23 Promos","categoryId":71}]}`)
+		case r.URL.Path == "/tcgplayer/71/17690/products":
+			fmt.Fprint(w, fakeProducts)
 		case r.URL.Path == "/tcgplayer/71/17690/prices":
 			fmt.Fprint(w, `{"success":true,"errors":[],"results":[
 				{"productId":454229,"lowPrice":12.5,"midPrice":13.0,"highPrice":20.0,"marketPrice":14.25,"directLowPrice":null,"subTypeName":"Holofoil"}]}`)
