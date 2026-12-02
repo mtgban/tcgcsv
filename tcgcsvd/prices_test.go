@@ -77,6 +77,7 @@ type fakeTCGCSV struct {
 
 	mu           sync.Mutex
 	archiveCalls int
+	priceCalls   int
 }
 
 func (f *fakeTCGCSV) handler() http.Handler {
@@ -105,6 +106,9 @@ func (f *fakeTCGCSV) handler() http.Handler {
 		case r.URL.Path == "/tcgplayer/71/17690/products":
 			fmt.Fprint(w, fakeProducts)
 		case r.URL.Path == "/tcgplayer/71/17690/prices":
+			f.mu.Lock()
+			f.priceCalls++
+			f.mu.Unlock()
 			fmt.Fprint(w, `{"success":true,"errors":[],"results":[
 				{"productId":454229,"lowPrice":12.5,"midPrice":13.0,"highPrice":20.0,"marketPrice":14.25,"directLowPrice":null,"subTypeName":"Holofoil"}]}`)
 		default:
@@ -117,6 +121,12 @@ func (f *fakeTCGCSV) calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.archiveCalls
+}
+
+func (f *fakeTCGCSV) priceRequests() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.priceCalls
 }
 
 // fakeService wires a Service to fake and store. The client keeps its real
