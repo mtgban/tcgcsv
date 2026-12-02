@@ -3,6 +3,7 @@ package tcgcsv
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,7 +22,7 @@ func TestFetchPriceArchiveWithdrawn(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		w.WriteHeader(http.StatusForbidden)
-		w.Write([]byte(withdrawalNotice))
+		fmt.Fprint(w, withdrawalNotice)
 	}))
 	defer srv.Close()
 
