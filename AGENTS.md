@@ -37,6 +37,15 @@ go test -race ./...
 
 `go.mod` must carry no `replace` directive.
 
+The `tcgcsvd` tests named `Postgres` skip unless `TCGCSVD_TEST_POSTGRES=1` and
+the libpq `PG*` variables name a Postgres 18 server; CI runs them against a
+service container. Each creates and drops its own database, loading the
+schema from the pinned `mtgban-website`'s `db_migration/`:
+
+```bash
+TCGCSVD_TEST_POSTGRES=1 PGHOST=localhost PGUSER=postgres go test ./tcgcsvd/ -run Postgres
+```
+
 ## Conventions
 
 - Commit messages: lowercase area prefix, imperative summary, short subject,

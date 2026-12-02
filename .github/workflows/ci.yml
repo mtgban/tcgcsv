@@ -18,6 +18,22 @@ jobs:
   ci:
     runs-on: ubuntu-latest
 
+    # The tcgcsvd tests named Postgres run against this. 18, because the
+    # website's schema adds NOT VALID foreign keys to the partitioned prices
+    # table, which earlier versions refuse.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - uses: actions/checkout@v7
 
@@ -64,4 +80,9 @@ jobs:
         run: go build ./...
 
       - name: go test -race ./...
+        env:
+          TCGCSVD_TEST_POSTGRES: '1'
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
         run: go test -race ./...
