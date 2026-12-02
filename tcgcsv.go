@@ -34,6 +34,10 @@ const (
 	archiveTimeout = 5 * time.Minute
 )
 
+// archiveThrottle is the least time between archive requests. tcgcsv answers
+// 429 to anything faster.
+const archiveThrottle = 5 * time.Second
+
 // Known TCGplayer category ids, for reference and config. Magic (category 1) is
 // intentionally absent: its prices are keyed by mtgjson uuid and come from
 // another pipeline. Categories 21, 69, and 70 are junk per the tcgcsv FAQ and
@@ -71,8 +75,10 @@ type Client struct {
 	userAgent  string
 	httpClient *http.Client
 	throttle   time.Duration
-	retryWait  time.Duration
-	maxRetries int
+	// archiveThrottle replaces throttle before an archive request.
+	archiveThrottle time.Duration
+	retryWait       time.Duration
+	maxRetries      int
 
 	mu      sync.Mutex
 	lastReq time.Time
@@ -92,6 +98,12 @@ func WithThrottle(d time.Duration) ClientOption {
 	return func(c *Client) { c.throttle = d }
 }
 
+// WithArchiveThrottle sets the least time before a price archive request, in
+// place of the WithThrottle interval; zero sends it at once.
+func WithArchiveThrottle(d time.Duration) ClientOption {
+	return func(c *Client) { c.archiveThrottle = d }
+}
+
 // NewClient builds a client from cfg. A blank User-Agent falls back to a
 // descriptive default; tcgcsv.com blocks generic agents.
 func NewClient(cfg Config, opts ...ClientOption) *Client {
@@ -105,10 +117,11 @@ func NewClient(cfg Config, opts ...ClientOption) *Client {
 		// No client-level Timeout: each request is bounded by its own context
 		// deadline (requestTimeout / archiveTimeout) so the small JSON calls and
 		// the large archive download don't share one ceiling.
-		httpClient: &http.Client{},
-		throttle:   150 * time.Millisecond,
-		retryWait:  500 * time.Millisecond,
-		maxRetries: 3,
+		httpClient:      &http.Client{},
+		throttle:        150 * time.Millisecond,
+		archiveThrottle: archiveThrottle,
+		retryWait:       500 * time.Millisecond,
+		maxRetries:      3,
 	}
 	for _, opt := range opts {
 		opt(c)
@@ -211,7 +224,7 @@ func (c *Client) Prices(ctx context.Context, categoryID, groupID int) ([]Price, 
 // gate a sync on this so we only pull when the upstream data is newer than what
 // we already stored.
 func (c *Client) LastUpdated(ctx context.Context) (time.Time, error) {
-	body, status, err := c.do(ctx, c.baseURL+"/last-updated.txt", requestTimeout)
+	body, status, err := c.do(ctx, c.baseURL+"/last-updated.txt", requestTimeout, c.throttle)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -230,7 +243,7 @@ func (c *Client) LastUpdated(ctx context.Context) (time.Time, error) {
 // getResults fetches a path and decodes the standard envelope. It is a free
 // function because Go methods cannot take type parameters.
 func getResults[T any](ctx context.Context, c *Client, path string) ([]T, error) {
-	body, status, err := c.do(ctx, c.baseURL+path, requestTimeout)
+	body, status, err := c.do(ctx, c.baseURL+path, requestTimeout, c.throttle)
 	if err != nil {
 		return nil, err
 	}
@@ -254,11 +267,12 @@ func decodeResults[T any](data []byte, label string) ([]T, error) {
 }
 
 // do issues a throttled GET, retrying transient failures (transport errors,
-// 429, and 5xx) with a linear backoff bounded by maxRetries. Each attempt is
-// bounded by timeout via the request context. It returns the body and HTTP
-// status for any final non-retryable response; callers decide how to treat a
-// non-200 (e.g. the archive reader maps 404 to "no data that day").
-func (c *Client) do(ctx context.Context, url string, timeout time.Duration) (body []byte, status int, err error) {
+// 429, and 5xx) with a linear backoff bounded by maxRetries. Each attempt starts
+// at least gap after the previous request and is bounded by timeout via the
+// request context. It returns the body and HTTP status for any final
+// non-retryable response; callers decide how to treat a non-200 (e.g. the
+// archive reader maps 404 to "no data that day").
+func (c *Client) do(ctx context.Context, url string, timeout, gap time.Duration) (body []byte, status int, err error) {
 	var lastErr error
 	for attempt := 0; attempt <= c.maxRetries; attempt++ {
 		if attempt > 0 {
@@ -268,7 +282,7 @@ func (c *Client) do(ctx context.Context, url string, timeout time.Duration) (bod
 			case <-time.After(c.retryWait * time.Duration(attempt)):
 			}
 		}
-		c.wait()
+		c.wait(gap)
 
 		b, statusCode, retryable, reqErr := c.doOnce(ctx, url, timeout)
 		if reqErr != nil {
@@ -314,14 +328,14 @@ func (c *Client) doOnce(ctx context.Context, url string, timeout time.Duration) 
 	return b, resp.StatusCode, false, nil
 }
 
-// wait enforces the minimum interval between requests, serializing callers so
-// we stay a polite single-flight against tcgcsv.
-func (c *Client) wait() {
+// wait holds a request until gap has passed since the previous one,
+// serializing callers so we stay a polite single-flight against tcgcsv.
+func (c *Client) wait(gap time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.throttle > 0 && !c.lastReq.IsZero() {
-		if elapsed := time.Since(c.lastReq); elapsed < c.throttle {
-			time.Sleep(c.throttle - elapsed)
+	if gap > 0 && !c.lastReq.IsZero() {
+		if elapsed := time.Since(c.lastReq); elapsed < gap {
+			time.Sleep(gap - elapsed)
 		}
 	}
 	c.lastReq = time.Now()
