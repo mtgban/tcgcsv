@@ -16,11 +16,11 @@ cheap no-op.
 Backfill (Service.Backfill) fills the same table from tcgcsv's daily archives,
 one day at a time, for any range back to the archive epoch (2024-02-08). It is
 how a gap left by a missed daily run gets closed, and how a newly added game
-gets its history — while tcgcsv serves the archives. It has not since September
-2026: every date under /archive/ answers 403, so a backfill now stores the
-current snapshot when the requested range covers it and fails naming the range
-when it doesn't. docs/archive-withdrawal.md has the notice tcgcsv serves
-and what that leaves reachable.
+gets its history. tcgcsv allows one archive request every 5 seconds and asks for
+each archive to be downloaded once. If it withdraws the archive (every date
+answers 403), a backfill stores the current snapshot when the requested range
+covers it and fails naming the range when it doesn't. docs/price-archive.md
+covers both.
 
 Products (Service.SyncProducts) refreshes the tcg_products catalog — names,
 collector numbers, rarities, images — which changes slowly and runs weekly.
@@ -61,25 +61,24 @@ clean backfill that quietly wrote nothing.
 
 # Adding a game
 
-Add one entry to tcgcsv_config.games and run the daily job:
+Add one entry to tcgcsv_config.games, then backfill it before the daily job
+first runs:
 
+	tcgcsvd -config config.json -backfill -categories <id>
 	tcgcsvd -config config.json -daily
 
-A game with no rows has an empty freshness cursor, so the daily pull ingests it
-on its first run while the games already holding the snapshot date skip it. That
-is as much history as a new game gets while the archive is withdrawn: one day,
-growing by one a day from there.
-
-Backfill is what fills the rest in, once tcgcsv serves the archives again. It
-keeps a per-category resume cursor — the newest date already stored for that
-category — and skips any day at or below it, so a game added today pulls every
-day from the archive epoch forward while the games that are already current skip
-every one of them.
+Backfill keeps a per-category resume cursor — the newest date already stored for
+that category — and skips any day at or below it, so a game with no rows pulls
+every day from the archive epoch forward while the games that are already current
+skip every one of them. Once a daily run has stored the game's first day, the
+cursor is past its history, and backfilling it takes -from 2024-02-08. The daily
+pull's own freshness cursor is likewise empty for a game with no rows, so it
+ingests the game on its first run.
 
 Two consequences worth knowing. The daily archives are per-day, not per-game, so
 a day any category still needs is downloaded once and the wanted categories are
 extracted from it; the cost of adding the eleventh game is the download of every
-archive since the epoch, roughly 900 days, not eleven times that. And the upsert
+archive since the epoch, roughly 1,000 days, not eleven times that. And the upsert
 is keyed on (date, category, product, sub-type), so a re-run over days already
 stored overwrites them in place rather than duplicating them — which is why
 closing a gap with -force is safe.
@@ -110,7 +109,7 @@ Backfill shells out to a 7z binary: the archives use solid PPMd compression that
 pure-Go readers do not reliably decode. A missing binary comes back as
 tcgcsv.ErrArchiveTooling, which the day loop treats as terminal, so it is
 reported once rather than per day — and it is looked up only after an archive
-actually downloads, so a box without p7zip still learns the archive is withdrawn
-rather than stopping on an extractor it has nothing to extract with.
+actually downloads, so a box without p7zip still learns when the archive is
+withdrawn rather than stopping on an extractor it has nothing to extract with.
 */
 package tcgcsvd

@@ -119,7 +119,7 @@ func fakeService(t *testing.T, fake *fakeTCGCSV, store Store) (*Service, *[]stri
 	return svc, &notified
 }
 
-// The archive is withdrawn, so a plain backfill can only store the one day
+// With the archive withdrawn, a plain backfill can only store the one day
 // tcgcsv still publishes: the current snapshot, read from the per-group price
 // files. It must actually store it, say so, and not spend a request per day
 // learning the same 403 over and over.

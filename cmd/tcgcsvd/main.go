@@ -23,10 +23,10 @@
 // systemd timer can drive it. See the tcgcsvd package docs for what the chosen
 // categories are and how a newly added game gets backfilled.
 //
-// tcgcsv has not served the archives since September 2026, so -daily is the only
-// job that stores prices today: a backfill gives up after one refused day and
-// stores the current snapshot when the requested range covers it. See
-// docs/archive-withdrawal.md.
+// The backfill reads tcgcsv's daily price archives, at most one request every 5
+// seconds. If tcgcsv withdraws them, it gives up after one refused day and stores
+// the current snapshot when the requested range covers it. See
+// docs/price-archive.md.
 package main
 
 import (
@@ -107,7 +107,7 @@ func main() {
 	games := flag.Bool("games", false, "Print the configured games and what is stored for each, then exit")
 	daily := flag.Bool("daily", false, "Pull the current price snapshot for every configured game")
 	products := flag.Bool("products", false, "Refresh the product catalog for every configured game")
-	backfill := flag.Bool("backfill", false, "Fill prices from tcgcsv's daily archives (withdrawn upstream: stores the current snapshot instead when the range covers it)")
+	backfill := flag.Bool("backfill", false, "Fill prices from tcgcsv's daily archives (if tcgcsv withdraws them, stores the current snapshot instead when the range covers it)")
 	from := flag.String("from", "", "Backfill start date YYYY-MM-DD (default: earliest archive, 2024-02-08; an explicit date fetches the whole range, bypassing the resume cursor)")
 	to := flag.String("to", "", "Backfill end date YYYY-MM-DD (default: today)")
 	force := flag.Bool("force", false, "Re-ingest dates already stored (ignore the resume cursor)")

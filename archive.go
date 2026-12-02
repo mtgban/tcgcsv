@@ -18,11 +18,10 @@ import (
 var ArchiveEpoch = time.Date(2024, 2, 8, 0, 0, 0, 0, time.UTC)
 
 // ErrArchiveUnavailable reports that tcgcsv is not serving the price archive at
-// all: every date under /archive/ answers 403 with a notice, not just the one
-// asked for. It is withdrawn, not gone -- tcgcsv says it still records prices
-// and means to publish them again -- so the archive reader stays put and starts
-// working the moment the 403 stops. Callers match on this to fall back to the
-// live snapshot instead of asking for hundreds more dates that will all refuse.
+// all: it withdraws the archive by answering 403 with a notice for every date
+// under /archive/, not just the one asked for. Callers match on this to fall
+// back to the live snapshot instead of asking for hundreds more dates that will
+// all refuse.
 var ErrArchiveUnavailable = errors.New("tcgcsv: the daily price archive is not being served")
 
 // ErrArchiveTooling reports that no 7z binary was found. Like

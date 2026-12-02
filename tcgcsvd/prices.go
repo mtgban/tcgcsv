@@ -91,9 +91,9 @@ func priceToRow(date string, categoryID int, p tcgcsv.Price) priceRow {
 // "every configured game, from the archive epoch through today, resuming from
 // each category's high-water mark".
 //
-// Only the archive can reach a past day, and tcgcsv has not served it since
-// September 2026, so a range wholly in the past currently fails whatever is
-// asked for here. See docs/archive-withdrawal.md.
+// Only the archive can reach a past day, so while tcgcsv withdraws it a range
+// wholly in the past fails whatever is asked for here. See
+// docs/price-archive.md.
 type BackfillOptions struct {
 	// From and To bound the range, inclusive. Empty From starts at the archive
 	// epoch; empty To ends today (UTC).
@@ -153,7 +153,7 @@ func (s *Service) Backfill(ctx context.Context, opts BackfillOptions) error {
 // backfill fills the long prices table for the given games over [from, to]. It
 // prefers tcgcsv's daily archives, which are the only thing that can reach a
 // past day, and falls back to the current snapshot when tcgcsv isn't serving
-// them -- the live per-group price files it now asks callers to read instead.
+// them -- the live per-group price files, which hold today only.
 func (s *Service) backfill(ctx context.Context, games []tcgcsv.GameConfig, from, to time.Time, resume bool) error {
 	if s.store.ReadOnly() {
 		return errors.New("tcgcsv: price database is read-only; nothing would be written")

@@ -12,7 +12,8 @@ import (
 	"time"
 )
 
-// The withdrawal notice tcgcsv serves for every date under /archive/, trimmed.
+// The notice tcgcsv serves for every date under /archive/ while the archive is
+// withdrawn, trimmed.
 const withdrawalNotice = "The price archive has been temporarily removed due to rising server costs and its growing moderation burden."
 
 // A 403 is tcgcsv refusing the whole archive, not a gap on one date, and the
