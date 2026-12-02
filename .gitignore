@@ -1,4 +1,13 @@
-/tcgcsvd
-/tcgcsvd.exe
+# Binaries and test output. go build ./cmd/tcgcsvd cannot write here: the
+# tcgcsvd package directory holds the name, so name the output with -o.
+*.exe
+*.test
+*.out
+
+# Local configuration, logs and editor state
 /*.json
 logs/
+.env
+.DS_Store
+.idea/
+.vscode/
