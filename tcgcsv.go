@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +38,11 @@ const (
 // archiveThrottle is the least time between archive requests. tcgcsv answers
 // 429 to anything faster.
 const archiveThrottle = 5 * time.Second
+
+// maxRetryWait is the longest Retry-After a retry waits out. A server asking
+// for longer fails the request at once, rather than stalling the run on
+// requests it has said it will refuse.
+const maxRetryWait = 2 * time.Minute
 
 // Known TCGplayer category ids, for reference and config. Magic (category 1) is
 // intentionally absent: its prices are keyed by mtgjson uuid and come from
@@ -77,8 +83,13 @@ type Client struct {
 	throttle   time.Duration
 	// archiveThrottle replaces throttle before an archive request.
 	archiveThrottle time.Duration
-	retryWait       time.Duration
-	maxRetries      int
+	// retryWait and rateLimitWait are the backoff steps after a failure and
+	// after a 429; the nth retry waits n steps, or longer if Retry-After asks.
+	retryWait     time.Duration
+	rateLimitWait time.Duration
+	maxRetries    int
+	// sleep waits d or until ctx is done; tests replace it to record waits.
+	sleep func(ctx context.Context, d time.Duration) error
 
 	mu      sync.Mutex
 	lastReq time.Time
@@ -121,7 +132,9 @@ func NewClient(cfg Config, opts ...ClientOption) *Client {
 		throttle:        150 * time.Millisecond,
 		archiveThrottle: archiveThrottle,
 		retryWait:       500 * time.Millisecond,
+		rateLimitWait:   5 * time.Second,
 		maxRetries:      3,
+		sleep:           sleepCtx,
 	}
 	for _, opt := range opts {
 		opt(c)
@@ -267,30 +280,41 @@ func decodeResults[T any](data []byte, label string) ([]T, error) {
 }
 
 // do issues a throttled GET, retrying transient failures (transport errors,
-// 429, and 5xx) with a linear backoff bounded by maxRetries. Each attempt starts
-// at least gap after the previous request and is bounded by timeout via the
-// request context. It returns the body and HTTP status for any final
-// non-retryable response; callers decide how to treat a non-200 (e.g. the
-// archive reader maps 404 to "no data that day").
+// 429, and 5xx) up to maxRetries times with a linear backoff: retryWait steps,
+// or rateLimitWait steps after a 429, and never less than the response's
+// Retry-After; one over maxRetryWait ends the retries. Each attempt starts at least gap after the
+// previous request and is bounded by timeout via the request context. It
+// returns the body and HTTP status for any final non-retryable response;
+// callers decide how to treat a non-200 (e.g. the archive reader maps 404 to
+// "no data that day").
 func (c *Client) do(ctx context.Context, url string, timeout, gap time.Duration) (body []byte, status int, err error) {
 	var lastErr error
+	var backoff time.Duration
 	for attempt := 0; attempt <= c.maxRetries; attempt++ {
 		if attempt > 0 {
-			select {
-			case <-ctx.Done():
-				return nil, 0, ctx.Err()
-			case <-time.After(c.retryWait * time.Duration(attempt)):
+			if err := c.sleep(ctx, backoff); err != nil {
+				return nil, 0, err
 			}
 		}
 		c.wait(gap)
 
-		b, statusCode, retryable, reqErr := c.doOnce(ctx, url, timeout)
+		steps := time.Duration(attempt + 1)
+		b, statusCode, retryAfter, retryable, reqErr := c.doOnce(ctx, url, timeout)
 		if reqErr != nil {
 			lastErr = reqErr
+			backoff = c.retryWait * steps
 			continue
 		}
 		if retryable {
+			if retryAfter > maxRetryWait {
+				return nil, 0, fmt.Errorf("tcgcsv: %s -> %d, asking to retry after %s; giving up", url, statusCode, retryAfter)
+			}
 			lastErr = fmt.Errorf("tcgcsv: %s -> %d", url, statusCode)
+			backoff = c.retryWait * steps
+			if statusCode == http.StatusTooManyRequests {
+				backoff = c.rateLimitWait * steps
+			}
+			backoff = max(backoff, retryAfter)
 			continue
 		}
 		return b, statusCode, nil
@@ -298,9 +322,34 @@ func (c *Client) do(ctx context.Context, url string, timeout, gap time.Duration)
 	return nil, 0, fmt.Errorf("tcgcsv: %s: giving up after %d attempts: %w", url, c.maxRetries+1, lastErr)
 }
 
+// sleepCtx waits d, or returns ctx's error if it ends first.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// parseRetryAfter reads a Retry-After header, in seconds or as an HTTP date;
+// anything else, or a time already past, is zero.
+func parseRetryAfter(h string, now time.Time) time.Duration {
+	if secs, err := strconv.Atoi(h); err == nil {
+		return max(time.Duration(secs)*time.Second, 0)
+	}
+	if t, err := http.ParseTime(h); err == nil {
+		return max(t.Sub(now), 0)
+	}
+	return 0
+}
+
 // doOnce performs a single throttled GET bounded by timeout. retryable is true
-// for a 429 or 5xx response, which the caller should back off and retry.
-func (c *Client) doOnce(ctx context.Context, url string, timeout time.Duration) (body []byte, status int, retryable bool, err error) {
+// for a 429 or 5xx response, which the caller should back off and retry, no
+// sooner than retryAfter.
+func (c *Client) doOnce(ctx context.Context, url string, timeout time.Duration) (body []byte, status int, retryAfter time.Duration, retryable bool, err error) {
 	if timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeout)
@@ -309,23 +358,23 @@ func (c *Client) doOnce(ctx context.Context, url string, timeout time.Duration) 
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, 0, false, err
+		return nil, 0, 0, false, err
 	}
 	req.Header.Set("User-Agent", c.userAgent)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, 0, false, err
+		return nil, 0, 0, false, err
 	}
 	b, err := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if err != nil {
-		return nil, 0, false, err
+		return nil, 0, 0, false, err
 	}
 	if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-		return nil, resp.StatusCode, true, nil
+		return nil, resp.StatusCode, parseRetryAfter(resp.Header.Get("Retry-After"), time.Now()), true, nil
 	}
-	return b, resp.StatusCode, false, nil
+	return b, resp.StatusCode, 0, false, nil
 }
 
 // wait holds a request until gap has passed since the previous one,
