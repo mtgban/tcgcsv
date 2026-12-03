@@ -1,15 +1,8 @@
-// Command tcgcsvd runs the tcgcsv ingestion jobs on their own, without the web
-// server: the daily price pull, the weekly product catalog sync, and the
-// historical backfill. It reads a config of its own: a JSON file with
-// sql_config, tcgcsv_config, and discord.server_webhook_url for its job
-// reports. Other keys are ignored; sql_config must be inline in this file. It
-// runs the two scheduled jobs under a cross-process crawl lock, so two tcgcsvd runs
-// (two workflow runs, or a workflow run and one by hand) never both crawl
-// tcgcsv.com at once.
-// The backfill stays outside that lock, as it does everywhere else: it is
-// operator-driven and runs for hours, and holding the lock for that long would
-// starve the daily pull. Time a long backfill so it doesn't sit on top of the
-// workflow's daily runs (21:15, 23:15 and 03:15 UTC).
+// Command tcgcsvd runs one tcgcsv ingestion job per invocation and exits,
+// non-zero on failure, so a workflow, cron or a systemd timer can drive it.
+// The config is a JSON file with sql_config, tcgcsv_config and, optionally,
+// discord.server_webhook_url; README.md describes the jobs, their flags and
+// the config, and the tcgcsvd package docs describe what each job does.
 //
 //	go install github.com/mtgban/tcgcsv/cmd/tcgcsvd@latest
 //
@@ -18,15 +11,6 @@
 //	tcgcsvd -products                    # refresh the product catalog
 //	tcgcsvd -backfill                    # fill every game's history to date
 //	tcgcsvd -backfill -categories 71 -from 2026-07-08 -to 2026-07-14 -force
-//
-// Each invocation runs one job and exits, non-zero on failure, so cron or a
-// systemd timer can drive it. See the tcgcsvd package docs for what the chosen
-// categories are and how a newly added game gets backfilled.
-//
-// The backfill reads tcgcsv's daily price archives, at most one request every 5
-// seconds. If tcgcsv withdraws them, it gives up after one refused day and stores
-// the current snapshot when the requested range covers it. See
-// docs/price-archive.md.
 package main
 
 import (
