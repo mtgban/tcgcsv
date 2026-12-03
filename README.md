@@ -19,7 +19,8 @@ lock says so and exits 0. The backfill's
 archive walk stays outside the lock on purpose — it is operator-driven and can
 run for hours, and holding the lock that long would starve the daily pull — but
 its snapshot fallback takes it, being the same full crawl the daily job makes.
-The lock needs one Postgres session throughout, which PgBouncer in transaction
+Time a long backfill so it doesn't sit on top of the daily runs (21:15, 23:15
+and 03:15 UTC). The lock needs one Postgres session throughout, which PgBouncer in transaction
 mode does not keep: where `sql_config` points at one, set its `direct_port` to
 Postgres's own port.
 
@@ -135,18 +136,13 @@ Backfill flags:
 - The upsert is keyed on `(date, category, product, sub-type)`, so re-covering
   stored days overwrites them in place instead of duplicating them.
 
-If tcgcsv withdraws the archives (every date answers 403), a backfill gives up
-after one refused day and stores the current snapshot in its place — the run above
-with no arguments still leaves every game current, and posts a Discord notice
-saying which range stayed missing. The last of the four examples, a range wholly
-in the past, fails instead and names it: today's prices are not what it asked for,
-and what it asked for is out of reach.
+If tcgcsv withdraws the archives, a backfill stores the current snapshot when
+the range covers it and fails naming the range when it doesn't;
+`docs/price-archive.md` has the details.
 
-Backfill shells out to a `7z` binary (`p7zip` / `7zz`): the archives use solid
-PPMd compression that pure-Go readers do not reliably decode. A missing binary
-ends the run on its first day rather than failing 1,000 times, and it is looked for
-only once an archive downloads, so a box without `p7zip` still reports a
-withdrawn archive as withdrawn rather than stopping on the extractor.
+Backfill shells out to a `7z` binary (`7z`, `7za` or `7zr`, from p7zip): the
+archives use solid PPMd compression that pure-Go readers do not reliably
+decode. A missing binary ends the run on its first day.
 
 ## Configuration
 

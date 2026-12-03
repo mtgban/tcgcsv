@@ -16,9 +16,11 @@ database client is `github.com/mtgban/mtgban-website/timeseries`.
 - `cmd/tcgcsvd/`: the command that runs one job per invocation.
 - `internal/notify/`: Discord webhook posts for job reports.
 
-`README.md` and `tcgcsvd/doc.go` describe the jobs and the config;
-`docs/price-archive.md` covers tcgcsv's price archive: its request limits and
-the snapshot fallback when it is withdrawn.
+`README.md` is the one full description of running it: the games, the jobs
+and their flags, the config and the schedule. `docs/price-archive.md` covers
+tcgcsv's price archive: its request limits and the snapshot fallback when it
+is withdrawn. `tcgcsvd/doc.go` and the `cmd/tcgcsvd` package comment describe
+the code and point to those two rather than repeat them.
 
 ## Gates
 
