@@ -2,9 +2,12 @@ package tcgcsv
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,7 +21,19 @@ func testClient(baseURL string) *Client {
 	c.throttle = 0
 	c.archiveThrottle = 0
 	c.retryWait = 0
+	c.rateLimitWait = 0
 	return c
+}
+
+// recordWaits makes c's backoff return at once and returns the waits it was
+// asked for, in order.
+func recordWaits(c *Client) *[]time.Duration {
+	var waits []time.Duration
+	c.sleep = func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return nil
+	}
+	return &waits
 }
 
 func TestGroupsAndUserAgent(t *testing.T) {
@@ -150,5 +165,109 @@ func TestUnsuccessfulEnvelope(t *testing.T) {
 
 	if _, err := testClient(srv.URL).Groups(context.Background(), 99999); err == nil {
 		t.Fatal("expected error for unsuccessful envelope")
+	}
+}
+
+// A 429 backs off in rateLimitWait steps, longer than the steps a 5xx gets,
+// and never sooner than the Retry-After the server sent.
+func TestRetryBackoff(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		status     int
+		retryAfter string
+		want       []time.Duration
+	}{
+		{"5xx", http.StatusBadGateway, "", []time.Duration{time.Second, 2 * time.Second}},
+		{"429", http.StatusTooManyRequests, "", []time.Duration{5 * time.Second, 10 * time.Second}},
+		{"429 asking for longer", http.StatusTooManyRequests, "30", []time.Duration{30 * time.Second, 30 * time.Second}},
+		{"429 asking for less", http.StatusTooManyRequests, "1", []time.Duration{5 * time.Second, 10 * time.Second}},
+		{"5xx asking for longer", http.StatusServiceUnavailable, "8", []time.Duration{8 * time.Second, 8 * time.Second}},
+		{"429 asking for the cap", http.StatusTooManyRequests, "120", []time.Duration{maxRetryWait, maxRetryWait}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) <= 2 {
+					if tc.retryAfter != "" {
+						w.Header().Set("Retry-After", tc.retryAfter)
+					}
+					w.WriteHeader(tc.status)
+					return
+				}
+				fmt.Fprint(w, `{"success":true,"errors":[],"results":[]}`)
+			}))
+			defer srv.Close()
+
+			c := testClient(srv.URL)
+			c.retryWait = time.Second
+			c.rateLimitWait = 5 * time.Second
+			waits := recordWaits(c)
+			if _, err := c.Categories(context.Background()); err != nil {
+				t.Fatalf("Categories: %v", err)
+			}
+			if !slices.Equal(*waits, tc.want) {
+				t.Errorf("waited %v, want %v", *waits, tc.want)
+			}
+		})
+	}
+}
+
+// A Retry-After past maxRetryWait says the retries would be refused too, so the
+// request fails on the first answer, naming the wait asked for.
+func TestRetryAfterPastTheCapGivesUp(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Retry-After", "7200")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	c := testClient(srv.URL)
+	waits := recordWaits(c)
+	_, err := c.Categories(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "2h0m0s") {
+		t.Errorf("Categories = %v, want an error naming the 2h wait", err)
+	}
+	if n := calls.Load(); n != 1 || len(*waits) != 0 {
+		t.Errorf("%d request(s) and waits %v, want 1 and none", n, *waits)
+	}
+}
+
+// A stop during a backoff ends the request instead of waiting it out.
+func TestRetryBackoffStopsWithTheContext(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	c := testClient(srv.URL)
+	c.sleep = func(ctx context.Context, d time.Duration) error {
+		cancel()
+		return sleepCtx(ctx, d)
+	}
+	if _, err := c.Categories(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("Categories = %v, want context.Canceled", err)
+	}
+}
+
+func TestParseRetryAfter(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		header string
+		want   time.Duration
+	}{
+		{"", 0},
+		{"7", 7 * time.Second},
+		{"-3", 0},
+		{"Thu, 03 Dec 2026 12:00:45 GMT", 45 * time.Second},
+		{"Thu, 03 Dec 2026 11:00:00 GMT", 0},
+		{"soon", 0},
+	} {
+		if got := parseRetryAfter(tc.header, now); got != tc.want {
+			t.Errorf("parseRetryAfter(%q) = %v, want %v", tc.header, got, tc.want)
+		}
 	}
 }
