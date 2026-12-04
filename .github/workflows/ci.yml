@@ -62,10 +62,9 @@ jobs:
       - name: go vet ./...
         run: go vet ./...
 
+      # Two passes, so external test packages are not linted without types.
       - name: Lint
-        run: |
-          go run github.com/mgechev/revive@v1.17.1 \
-            -set_exit_status -config .revive.toml ./...
+        run: scripts/lint.sh github.com/mgechev/revive@v1.17.1
 
       # Pinned, since a new release finding new things would fail a build
       # that changed nothing.
